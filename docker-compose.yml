@@ -1,46 +1,87 @@
-version: '3'
+version: '3.8'
+
 services:
   broker:
     image: eclipse-mosquitto:latest
+    container_name: sensor-simulation-broker-1
     ports:
       - "2883:2883"
-    volumes: 
-        - ./mosquitto:/mosquitto/config
+    volumes:
+      - ./mosquitto:/mosquitto/config
     networks:
       - my_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "2883"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   sensor-publisher:
     build: ./sensor_publisher
+    container_name: sensor-simulation-publisher-1
     depends_on:
       - broker
     networks:
       - my_network
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   sensor-subscriber:
     build: ./sensor_subscriber
+    container_name: sensor-simulation-subscriber-1
     depends_on:
       - broker
       - mongodb
       - redis
     networks:
       - my_network
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   mongodb:
     image: mongo:latest
+    container_name: sensor-simulation-mongodb-1
     ports:
-      - "27018:27018"
+      - "27017:27017"
     networks:
       - my_network
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   redis:
-    image: redis
+    image: redis:latest
+    container_name: sensor-simulation-redis-1
     ports:
       - "6379:6379"
     networks:
       - my_network
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   fastapi-app:
     build: ./fastapi_app
+    container_name: sensor-simulation-fastapi-1
     depends_on:
       - mongodb
       - redis
@@ -48,5 +89,33 @@ services:
       - "8000:80"
     networks:
       - my_network
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  soap-service:
+    build: ./soap_service
+    container_name: sensor-simulation-soap-1
+    depends_on:
+      - mongodb
+    ports:
+      - "8001:8001"
+    networks:
+      - my_network
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 networks:
   my_network:
+    driver: bridge
+
+volumes:
+  mongo_data:
+  redis_data:

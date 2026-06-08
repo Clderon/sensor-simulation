@@ -1,50 +1,96 @@
 import json
+import logging
 import random
 import time
 
 import paho.mqtt.client as mqtt
 
-# Define MQTT broker details
-broker_address = "sensor-simulation-broker-1"
-broker_port = 2883
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
 
-# Simulate sensor readings
+BROKER_ADDRESS = "sensor-simulation-broker-1"
+BROKER_PORT = 2883
+RECONNECT_DELAY = 5
+MAX_RETRIES = 10
+
 sensors = [
-    {"sensor_id": "sensor1", "topic": "sensors/temperature"},
-    {"sensor_id": "sensor2", "topic": "sensors/humidity"}
+    {"sensor_id": "temperature_sensor_01", "topic": "sensors/temperature"}
 ]
 
-client = mqtt.Client()
 
-# Simulating random sensor value.
-# For sensor 1 value can be anything between 10 to 19.
-# For sensor 2 value can be anything betweeb 20 to 29.abs
-# Since we mimic two sensors only, for any other sensor id it will throw error.
-
-
-def get_sensor_value(sensor_id):
-    if sensor_id == "sensor1":
-        return str(round(random.uniform(10, 20), 2))
-    if sensor_id == "sensor2":
-        return str(round(random.uniform(20, 30), 2))
-    else:
-        raise ValueError("Unknown Sensor Id.")
+def get_temperature_value():
+    return str(round(random.uniform(15, 45), 2))
 
 
 def on_connect(client, userdata, flags, rc):
-    print("Connected with result code "+str(rc))
+    if rc == 0:
+        logger.info("Connected to MQTT broker successfully")
+    else:
+        logger.error(f"Failed to connect to broker, return code {rc}")
 
 
+def on_disconnect(client, userdata, rc):
+    if rc != 0:
+        logger.warning(f"Unexpected disconnection with code {rc}")
+
+
+def on_publish(client, userdata, mid):
+    logger.debug(f"Message {mid} published successfully")
+
+
+def on_log(client, userdata, level, buf):
+    logger.debug(f"MQTT Log: {buf}")
+
+
+client = mqtt.Client(client_id="sensor_publisher_01")
 client.on_connect = on_connect
-client.connect(broker_address, broker_port, 60)
+client.on_disconnect = on_disconnect
+client.on_publish = on_publish
+client.on_log = on_log
 
-while True:
-    for sensor in sensors:
-        payload = {
-            "sensor_id": sensor["sensor_id"],
-            # Simulate values
-            "value": get_sensor_value(sensor["sensor_id"]),
-            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ")
-        }
-        client.publish(sensor["topic"], json.dumps(payload))
-    time.sleep(10)
+retry_count = 0
+while retry_count < MAX_RETRIES:
+    try:
+        client.connect(BROKER_ADDRESS, BROKER_PORT, keepalive=60)
+        logger.info(f"Connection attempt {retry_count + 1} successful")
+        break
+    except Exception as e:
+        retry_count += 1
+        logger.error(f"Connection attempt {retry_count} failed: {e}")
+        if retry_count < MAX_RETRIES:
+            time.sleep(RECONNECT_DELAY)
+        else:
+            logger.error("Max retries reached. Exiting.")
+            exit(1)
+
+client.loop_start()
+
+try:
+    while True:
+        for sensor in sensors:
+            payload = {
+                "sensor_id": sensor["sensor_id"],
+                "value": get_temperature_value(),
+                "unit": "Celsius",
+                "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ")
+            }
+            try:
+                result = client.publish(
+                    sensor["topic"],
+                    json.dumps(payload),
+                    qos=1
+                )
+                if result.rc == mqtt.MQTT_ERR_SUCCESS:
+                    logger.info(f"Published to {sensor['topic']}: {payload}")
+                else:
+                    logger.error(f"Failed to publish: {mqtt.error_string(result.rc)}")
+            except Exception as e:
+                logger.error(f"Error publishing message: {e}")
+        time.sleep(10)
+except KeyboardInterrupt:
+    logger.info("Publisher shutting down gracefully")
+    client.loop_stop()
+    client.disconnect()
