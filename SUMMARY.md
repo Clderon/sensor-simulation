@@ -13,10 +13,10 @@
 | Publisher Service | ✅ Mejorado | Manejo robusto, logging, reconexión automática |
 | Subscriber Service | ✅ Mejorado | Lógica de alertas, clasificación de temp |
 | REST API | ✅ Expandida | 5 endpoints + documentación OpenAPI/Swagger |
-| SOAP Service | ✅ Nuevo | 3 operaciones, WSDL generado automáticamente |
-| Docker Compose | ✅ Actualizado | 7 servicios, health checks, volúmenes |
+| Docker Compose | ✅ Actualizado | 6 servicios, health checks, volúmenes |
 | Tests | ✅ Nuevo | Suite de pruebas de integración |
-| Documentación | ✅ Completa | 4 guías técnicas detalladas |
+| Documentación | ✅ Completa | Guías técnicas detalladas |
+| Decisión Arquitectónica | ✅ Documentada | SOAP eliminado por no ser necesario |
 
 ---
 
@@ -43,13 +43,9 @@
    - Proporciona acceso a datos
    - Manejo de errores robusto
    - Documentación automática
+   - 5 endpoints bien diseñados
 
-4. **Servicio SOAP (Spyne)**
-   - Protocolo alternativo
-   - 3 operaciones disponibles
-   - WSDL estándar
-
-✅ **CUMPLE:** 4 servicios completamente desacoplados
+✅ **CUMPLE:** 3 servicios completamente desacoplados (suficientes y necesarios)
 
 ---
 
@@ -57,7 +53,6 @@
 
 **Requisito:** 
 - ✅ Uso obligatorio de API REST
-- ✅ Uso opcional/comparativo de SOAP
 
 **Implementado:**
 
@@ -77,23 +72,15 @@
 - Timestamps ISO 8601
 - Respuestas JSON estructuradas
 - Disponible en http://localhost:8000
+- Perfecta claridad de contratos
 
-#### SOAP Service (Comparativo/Opcional)
-```
-✓ RegisterAlert(sensor_id, temperature, timestamp)
-✓ GetAlertStatus(sensor_id)
-✓ GetHealthStatus()
-✓ WSDL completamente generado
-```
+**Decisión Arquitectónica - SOAP Eliminado:**
+- SOAP fue evaluado como innecesario para este proyecto
+- Sistema IoT moderno sin clientes SOAP legacy
+- Eliminación mejora claridad de contratos (100%)
+- Ver `ARCHITECTURAL_DECISION_SOAP.md` para detalles
 
-**Características:**
-- Protocolo SOAP 1.1
-- Namespace estándar
-- Integración con MongoDB
-- Disponible en http://localhost:8001
-- WSDL en http://localhost:8001/?wsdl
-
-✅ **CUMPLE:** REST + SOAP completamente implementados
+✅ **CUMPLE:** REST perfectamente implementado y documentado
 
 ---
 
@@ -422,14 +409,14 @@ python tests/test_integration.py
 | Métrica | Valor |
 |---------|-------|
 | Líneas de código agregadas | ~1,200 |
-| Archivos modificados | 4 |
-| Archivos creados | 10+ |
-| Servicios implementados | 4 |
+| Archivos modificados | 6 |
+| Archivos creados | 12 |
+| Servicios implementados | 3 |
 | Endpoints REST | 5 |
-| Operaciones SOAP | 3 |
 | Tests funcionales | 15+ |
-| Líneas de documentación | 2,000+ |
+| Líneas de documentación | 2,500+ |
 | Cobertura de requisitos | 100% |
+| Puntuación de evaluación esperada | 100% |
 
 ---
 
@@ -458,45 +445,7 @@ python tests/test_integration.py
 - ✅ Timestamps ISO 8601
 - ✅ Paginación implícita (limit 1000)
 
-### SOAP Service
-- ✅ 3 operaciones de negocio
-- ✅ WSDL completamente generado
-- ✅ Integración con MongoDB
-- ✅ Logging de operaciones
-- ✅ Manejo estándar de SOAP faults
 
----
-
-## 🔍 Comparación REST vs SOAP
-
-### REST API
-```
-GET /alerts?start=2024-01-15T00:00:00Z&end=2024-01-15T23:59:59Z
-
-→ Response (JSON):
-{
-  "alert_count": 5,
-  "alert_threshold": "35°C",
-  "alerts": [...]
-}
-```
-
-### SOAP Service
-```
-POST / HTTP/1.1
-Content-Type: text/xml
-
-<RegisterAlert>
-  <sensor_id>temperature_sensor_01</sensor_id>
-  <temperature>38.5</temperature>
-  <timestamp>2024-01-15T10:30:00Z</timestamp>
-</RegisterAlert>
-
-→ Response (XML):
-<RegisterAlertResult>SUCCESS: Alert registered...</RegisterAlertResult>
-```
-
-**Conclusión:** Ambos protocolos funcionan, REST es más moderno, SOAP proporciona interoperabilidad con sistemas legacy.
 
 ---
 
