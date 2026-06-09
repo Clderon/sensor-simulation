@@ -1,8 +1,8 @@
 # Sensor Simulation System - ENTREGABLE 2
 
-**IoT Integration Platform with REST & SOAP APIs**
+**IoT Integration Platform with REST API**
 
-A comprehensive sensor simulation system demonstrating enterprise integration patterns with MQTT messaging, real-time data processing, and dual-protocol API exposure (REST + SOAP).
+A comprehensive sensor simulation system demonstrating enterprise integration patterns with MQTT messaging, real-time data processing, and REST API exposure for sensor data access.
 
 ## 📋 Table of Contents
 
@@ -25,12 +25,12 @@ Build a functional prototype for real-time sensor data collection, processing, a
 ### Key Features
 - **3 Decoupled Services**: Publisher, Processor, API Layer
 - **REST API**: OpenAPI/Swagger documentation
-- **SOAP Service**: Comparative protocol implementation for alert registration
-- **Real-time Processing**: Temperature monitoring with alert classification
+- **Real-time Processing**: Temperature monitoring with alert classification (>35°C)
 - **Persistent Storage**: MongoDB for readings and alerts
 - **Caching Layer**: Redis for performance optimization
 - **Error Handling**: Comprehensive logging and error management
 - **Docker Orchestration**: Containerized multi-service deployment
+- **Production-Ready**: Health checks, automatic reconnection, graceful degradation
 
 ---
 
@@ -67,15 +67,6 @@ Build a functional prototype for real-time sensor data collection, processing, a
    │  └─ GET /stats - Statistical analysis
    ├─ Documentation: OpenAPI/Swagger at /docs
    └─ Port: 8000
-
-4. SOAP SERVICE (soap_service/)
-   ├─ Framework: Spyne SOAP/WSDL
-   ├─ Operations:
-   │  ├─ RegisterAlert(sensor_id, temperature, timestamp)
-   │  ├─ GetAlertStatus(sensor_id)
-   │  └─ GetHealthStatus()
-   ├─ WSDL: http://localhost:8001/?wsdl
-   └─ Port: 8001
 
 INFRASTRUCTURE:
 ├─ MQTT Broker: Mosquitto (Port: 2883)
@@ -119,7 +110,7 @@ API LAYER:
 ### Prerequisites
 - Docker & Docker Compose (v3.8+)
 - Python 3.9+ (for local testing)
-- Port availability: 2883, 6379, 8000, 8001, 27017
+- Port availability: 2883, 6379, 8000, 27017
 
 ### Installation & Running
 
@@ -167,11 +158,6 @@ python subscriber.py
 cd fastapi_app
 pip install -r requirements.txt
 uvicorn main:app --host 0.0.0.0 --port 8000
-
-# Terminal 7: SOAP Service
-cd soap_service
-pip install -r requirements.txt
-python soap_service.py
 ```
 
 ### Health Verification
@@ -179,9 +165,6 @@ python soap_service.py
 ```bash
 # Check REST API
 curl http://localhost:8000/health
-
-# Check SOAP Service WSDL
-curl http://localhost:8001/?wsdl
 
 # View API Documentation
 # Open browser: http://localhost:8000/docs
@@ -318,67 +301,6 @@ GET /stats?start=<ISO8601>&end=<ISO8601>&sensor_id=<id>
 
 ---
 
-### SOAP Service
-
-#### WSDL Location
-```
-http://localhost:8001/?wsdl
-```
-
-#### Operations
-
-##### 1. RegisterAlert
-Register a temperature alert via SOAP.
-
-**Request:**
-```xml
-<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:sen="sensor.simulation.soap.service">
-   <soapenv:Header/>
-   <soapenv:Body>
-      <sen:RegisterAlert>
-         <sen:sensor_id>temperature_sensor_01</sen:sensor_id>
-         <sen:temperature>38.5</sen:temperature>
-         <sen:timestamp>2024-01-15T10:30:00Z</sen:timestamp>
-      </sen:RegisterAlert>
-   </soapenv:Body>
-</soapenv:Envelope>
-```
-
-**Response:**
-```xml
-<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
-   <soap:Body>
-      <ns0:RegisterAlertResponse xmlns:ns0="sensor.simulation.soap.service">
-         <ns0:RegisterAlertResult>SUCCESS: Alert registered with ID 60d5ec49c1234567890abcde</ns0:RegisterAlertResult>
-      </ns0:RegisterAlertResponse>
-   </soap:Body>
-</soap:Envelope>
-```
-
-##### 2. GetAlertStatus
-Get alert count for a sensor.
-
-**Request:**
-```xml
-<sen:GetAlertStatus>
-   <sen:sensor_id>temperature_sensor_01</sen:sensor_id>
-</sen:GetAlertStatus>
-```
-
-**Response:**
-```
-Sensor temperature_sensor_01 has 5 registered alerts
-```
-
-##### 3. GetHealthStatus
-Check SOAP service health.
-
-```
-SOAP Service is healthy and connected to database
-```
-
----
-
 ## 📋 Service Contracts
 
 ### Publisher Service Contract
@@ -421,16 +343,6 @@ SOAP Service is healthy and connected to database
 **Authentication:** None (add OAuth2 for production)  
 **Rate Limiting:** None (add for production)  
 **CORS:** Enabled for development
-
----
-
-### SOAP Service Contract
-
-**Responsibility:** Alternative protocol for alert registration  
-**Protocol:** SOAP 1.1 over HTTP  
-**WSDL:** Generated automatically  
-**Operations:** RegisterAlert, GetAlertStatus, GetHealthStatus  
-**Interoperability:** Standards-compliant for legacy system integration
 
 ---
 
@@ -510,8 +422,8 @@ python tests/test_integration.py
 - ✓ Alert generation and classification
 - ✓ MongoDB persistence verification
 - ✓ Redis caching validation
-- ✓ SOAP service availability (optional)
 - ✓ Statistical calculations
+- ✓ System stability and error handling
 
 ### Manual Test Scenarios
 
@@ -540,17 +452,13 @@ python tests/test_integration.py
 3. Verify avg_temp, min_temp, max_temp trends
 4. Validate alert_count increases
 
-#### Scenario 3: SOAP vs REST Comparison (5 minutes)
+#### Scenario 3: System Stability Test (5 minutes)
 
-1. Register alert via REST (indirectly through subscriber)
-2. Register alert via SOAP directly:
-   ```bash
-   curl -X POST http://localhost:8001 \
-     -H "Content-Type: text/xml" \
-     -d @soap_alert_request.xml
-   ```
-3. Query alerts via REST endpoint
-4. Verify both appear in same collection
+1. Monitor system metrics
+2. Check MongoDB growth (new documents)
+3. Verify Redis cache updates
+4. Ensure no memory leaks
+5. Validate all services remain healthy
 
 ### Performance Metrics
 
