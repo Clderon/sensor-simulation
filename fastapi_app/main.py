@@ -4,25 +4,51 @@ from datetime import datetime, timedelta
 
 from conn.mongo_connection import get_mongo_collection
 from conn.redis_connection import get_redis_client
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Depends
 from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
 from util.utils import datetime_format, is_valid_datetime
+from routes_grafana import router as grafana_router
+from routes_auth import router as auth_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Sensor Simulation API",
-    description="REST API for sensor readings and alert management",
-    version="1.0.0"
+    description="REST API for sensor readings and alert management with JWT Authentication",
+    version="2.0.0"
 )
+
+# CORS - Permitir requests desde el frontend
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Registrar routers
+app.include_router(auth_router)
+app.include_router(grafana_router)
 
 collection = get_mongo_collection()
 alerts_collection = None
 redis_client = get_redis_client()
 
-if collection:
+if collection is not None:
     alerts_collection = collection.database["alerts"]
+
+
+@app.get("/", tags=["System"])
+def root():
+    """Root endpoint - returns API info"""
+    return {
+        "name": "Sensor Simulation API",
+        "version": "1.0.0",
+        "status": "running"
+    }
 
 
 @app.get("/health", tags=["System"])
@@ -164,7 +190,7 @@ def get_statistics(
     - Default range: last 1 hour if no dates provided
     """
     try:
-        if not collection or not alerts_collection:
+        if collection is None or alerts_collection is None:
             raise HTTPException(status_code=503, detail="Database unavailable")
 
         if not end:

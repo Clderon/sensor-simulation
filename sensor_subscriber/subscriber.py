@@ -19,10 +19,10 @@ RECONNECT_DELAY = 5
 MAX_RETRIES = 10
 
 try:
-    mongo_client = MongoClient("mongodb://sensor-simulation-mongodb-1/sensor_data", serverSelectionTimeoutMS=5000)
+    mongo_client = MongoClient("mongodb://sensor-simulation-mongodb-1/sensor_db", serverSelectionTimeoutMS=5000)
     mongo_client.server_info()
-    db = mongo_client["sensor_data"]
-    readings_collection = db["readings"]
+    db = mongo_client["sensor_db"]
+    readings_collection = db["sensor_readings"]
     alerts_collection = db["alerts"]
     logger.info("MongoDB connection successful")
 except Exception as e:
@@ -56,32 +56,40 @@ def on_message(client, userdata, msg):
     try:
         payload = json.loads(msg.payload)
 
-        temp_value = float(payload.get("value", 0))
-        is_alert = classify_alert(temp_value)
+        # Agregar timestamp_ms para compatibilidad con Grafana
+        from datetime import datetime as dt
+        timestamp_str = payload.get("timestamp", "")
+        if timestamp_str:
+            try:
+                ts = dt.fromisoformat(timestamp_str.replace('Z', '+00:00'))
+                payload["timestamp_ms"] = int(ts.timestamp() * 1000)
+            except:
+                payload["timestamp_ms"] = int(time.time() * 1000)
+        else:
+            payload["timestamp_ms"] = int(time.time() * 1000)
 
-        payload["alert"] = is_alert
-        payload["alert_threshold"] = TEMPERATURE_ALERT_THRESHOLD
         payload["processed_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ")
 
+        # Guardar documento completo en MongoDB
         result = readings_collection.insert_one(payload)
         payload["_id"] = str(result.inserted_id)
 
-        sensor_id = payload["sensor_id"]
-        redis_client.lpush(sensor_id, json.dumps(payload))
-        redis_client.ltrim(sensor_id, 0, 9)
+        # Guardar en Redis (últimas 10 lecturas)
+        device_id = payload.get("dispositivo_id", "ESP32-thing")
+        redis_client.lpush(device_id, json.dumps(payload))
+        redis_client.ltrim(device_id, 0, 9)
 
-        if is_alert:
-            alert_doc = {
-                "sensor_id": sensor_id,
-                "temperature": temp_value,
-                "threshold": TEMPERATURE_ALERT_THRESHOLD,
-                "timestamp": payload.get("timestamp"),
-                "reading_id": payload["_id"]
-            }
-            alerts_collection.insert_one(alert_doc)
-            logger.warning(f"ALERT: Temperature {temp_value}°C exceeds threshold {TEMPERATURE_ALERT_THRESHOLD}°C from {sensor_id}")
+        # Log resumen
+        temp = payload.get("dht22", {}).get("temperatura_c", "N/A")
+        risk = payload.get("estado", {}).get("nivel_riesgo", "UNKNOWN")
+        critica = payload.get("estado", {}).get("alerta_critica", False)
+
+        if critica:
+            logger.warning(f"🚨 CRÍTICA: Temp {temp}°C, Riesgo {risk} - {device_id}")
+        elif risk in ["ALERTA", "PRECAUCION"]:
+            logger.warning(f"⚠️  {risk}: Temp {temp}°C - {device_id}")
         else:
-            logger.info(f"Reading from {sensor_id}: {temp_value}°C (Normal)")
+            logger.info(f"✓ {risk}: Temp {temp}°C - {device_id}")
 
     except json.JSONDecodeError as e:
         logger.error(f"Failed to decode JSON message: {e}")

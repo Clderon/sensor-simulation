@@ -81,3 +81,18 @@ temp/
 # Project specific
 .mqtt_logs/
 *.pid
+
+# Documentation (keep only README.md)
+ENTREGABLE_*.md
+SUMMARY.md
+FINAL_STATUS.md
+*.docx
+*.doc
+*.pdf
+
+# Scripts
+*.ps1
+crear_informe.py
+
+# Grafana dashboards backups
+grafana_data_backup/

@@ -25,6 +25,8 @@ services:
     networks:
       - my_network
     restart: unless-stopped
+    environment:
+      - TZ=America/Lima
     logging:
       driver: "json-file"
       options:
@@ -41,6 +43,8 @@ services:
     networks:
       - my_network
     restart: unless-stopped
+    environment:
+      - TZ=America/Lima
     logging:
       driver: "json-file"
       options:
@@ -90,11 +94,35 @@ services:
     networks:
       - my_network
     restart: unless-stopped
+    environment:
+      - TZ=America/Lima
     logging:
       driver: "json-file"
       options:
         max-size: "10m"
         max-file: "3"
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: sensor-simulation-grafana-1
+    depends_on:
+      - mongodb
+    ports:
+      - "3000:3000"
+    networks:
+      - my_network
+    restart: unless-stopped
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_SECURITY_ADMIN_USER=admin
+      - TZ=America/Lima
+    volumes:
+      - grafana_data:/var/lib/grafana
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 networks:
   my_network:
@@ -103,3 +131,4 @@ networks:
 volumes:
   mongo_data:
   redis_data:
+  grafana_data:
