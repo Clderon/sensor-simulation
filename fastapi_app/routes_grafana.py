@@ -3,10 +3,12 @@ Endpoints específicos para Grafana
 Retornan datos en formato compatible con Grafana
 """
 
-from fastapi import APIRouter, Query, Depends
+from fastapi import APIRouter, Query, Depends, HTTPException, status
 from datetime import datetime, timedelta
 from conn.mongo_connection import get_mongo_collection
 from auth import TokenData, get_current_user, get_admin_user
+from alerts import send_critical_alert
+from predictor import predictor
 import logging
 
 logger = logging.getLogger(__name__)
@@ -311,3 +313,95 @@ def sensores_ubicaciones():
     except Exception as e:
         logger.error(f"Error en ubicaciones: {e}")
         return {"error": str(e), "sensores": [], "total": 0}
+
+
+@router.post(
+    "/test-alert",
+    summary="Probar Alerta WhatsApp",
+    description="Envía un mensaje de prueba por WhatsApp para verificar la integración con Twilio. **Solo para admin**"
+)
+def test_whatsapp_alert(credentials=Depends(get_admin_user)):
+    """Envía alerta de prueba por WhatsApp"""
+    try:
+        result = send_critical_alert(
+            temperatura=42.5,
+            humedad=25.0,
+            gas=85,
+            llama=True,
+            riesgo="CRITICO"
+        )
+
+        if result:
+            return {
+                "status": "success",
+                "message": "✓ Alerta de prueba enviada por WhatsApp",
+                "timestamp": datetime.utcnow().isoformat()
+            }
+        else:
+            raise HTTPException(
+                status_code=500,
+                detail="Error al enviar alerta WhatsApp"
+            )
+    except Exception as e:
+        logger.error(f"Error en test-alert: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error: {str(e)}"
+        )
+
+
+@router.get(
+    "/prediccion",
+    summary="Predicción de Riesgo (ML)",
+    description="Retorna predicción de riesgo de incendio en próximas 2 horas usando modelo Random Forest. "
+                "Basado en datos históricos de temperatura, humedad, gases y detector de llama."
+)
+def prediccion_riesgo():
+    """Retorna predicción de riesgo basada en ML"""
+    try:
+        collection = get_mongo_collection()
+
+        # Obtener último dato
+        doc = collection.find_one({}, sort=[("timestamp_ms", -1)])
+
+        if not doc:
+            return {"error": "No data available"}
+
+        # Extraer features
+        temp = doc.get('dht22', {}).get('temperatura_c', 0)
+        humedad = doc.get('dht22', {}).get('humedad_pct', 0)
+        mq2 = doc.get('mq2', {}).get('porcentaje', 0)
+        mq135 = doc.get('mq135', {}).get('porcentaje', 0)
+        ky026_value = 1 if doc.get('ky026', {}).get('llama_do', False) else 0
+
+        # Predicción
+        risk_percentage = predictor.predict_risk(temp, humedad, mq2, mq135, ky026_value)
+        recomendacion = predictor.get_recommendation(risk_percentage, doc.get('estado', {}))
+
+        # Clasificación de riesgo
+        if risk_percentage >= 80:
+            nivel_prediccion = "CRÍTICO"
+        elif risk_percentage >= 60:
+            nivel_prediccion = "ALTO"
+        elif risk_percentage >= 40:
+            nivel_prediccion = "MODERADO"
+        else:
+            nivel_prediccion = "BAJO"
+
+        return {
+            "riesgo_prediccion_pct": risk_percentage,
+            "nivel": nivel_prediccion,
+            "recomendacion": recomendacion,
+            "datos_actuales": {
+                "temperatura": temp,
+                "humedad": humedad,
+                "gas_mq2": mq2,
+                "gas_mq135": mq135,
+                "llama_detectada": bool(ky026_value)
+            },
+            "timestamp": datetime.utcnow().isoformat()
+        }
+
+    except Exception as e:
+        logger.error(f"Error en predicción: {e}")
+        return {"error": str(e), "riesgo_prediccion_pct": 50}

@@ -1,10 +1,12 @@
 import json
 import logging
 import time
+import os
 
 import paho.mqtt.client as mqtt
 from pymongo import MongoClient, errors
 from redis import StrictRedis
+from twilio.rest import Client
 
 logging.basicConfig(
     level=logging.INFO,
@@ -17,6 +19,15 @@ BROKER_PORT = 2883
 TEMPERATURE_ALERT_THRESHOLD = 35.0
 RECONNECT_DELAY = 5
 MAX_RETRIES = 10
+
+# Twilio Configuration
+TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID")
+TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN")
+TWILIO_WHATSAPP_NUMBER = os.getenv("TWILIO_WHATSAPP_NUMBER")
+TWILIO_RECIPIENT_NUMBER = os.getenv("TWILIO_RECIPIENT_NUMBER")
+
+# Anti-spam (máx 1 alerta por minuto)
+LAST_ALERT_TIME = {}
 
 try:
     mongo_client = MongoClient("mongodb://sensor-simulation-mongodb-1/sensor_db", serverSelectionTimeoutMS=5000)
@@ -41,6 +52,65 @@ try:
 except Exception as e:
     logger.error(f"Failed to connect to Redis: {e}")
     exit(1)
+
+# Twilio Client
+twilio_client = None
+if TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN:
+    try:
+        twilio_client = Client(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN)
+        logger.info("✓ Twilio client initialized")
+    except Exception as e:
+        logger.error(f"Failed to initialize Twilio: {e}")
+else:
+    logger.warning("⚠️ Twilio not configured (credentials missing)")
+
+
+def send_critical_alert_whatsapp(payload):
+    """Envía alerta crítica por WhatsApp (anti-spam: máx 1 por minuto)"""
+    if not twilio_client:
+        return
+
+    device_id = payload.get("dispositivo_id", "unknown")
+    current_time = time.time()
+    last_alert = LAST_ALERT_TIME.get(device_id, 0)
+
+    # Anti-spam: solo 1 alerta por minuto por dispositivo
+    if current_time - last_alert < 60:
+        return
+
+    try:
+        dht22 = payload.get("dht22", {})
+        estado = payload.get("estado", {})
+
+        temp = dht22.get("temperatura_c", "N/A")
+        humedad = dht22.get("humedad_pct", "N/A")
+        gas_mq2 = payload.get("mq2", {}).get("porcentaje", 0)
+        llama = payload.get("ky026", {}).get("llama_do", False)
+
+        mensaje = f"""🚨 ALERTA CRÍTICA - POSIBLE INCENDIO
+
+Nivel de riesgo: CRITICO
+
+⚠️ Condiciones críticas detectadas
+
+📊 Detalles:
+• Temperatura: {temp}°C
+• Humedad: {humedad}%
+• Gas detectado: {gas_mq2}%
+• Llama: {'Sí ⚠️' if llama else 'No'}
+• Ubicación: {device_id}"""
+
+        result = twilio_client.messages.create(
+            from_=f"whatsapp:{TWILIO_WHATSAPP_NUMBER}",
+            to=f"whatsapp:{TWILIO_RECIPIENT_NUMBER}",
+            body=mensaje
+        )
+
+        LAST_ALERT_TIME[device_id] = current_time
+        logger.info(f"✓ WhatsApp alert sent (SID: {result.sid})")
+
+    except Exception as e:
+        logger.error(f"Error sending WhatsApp alert: {e}")
 
 
 def classify_alert(value):
@@ -86,6 +156,8 @@ def on_message(client, userdata, msg):
 
         if critica:
             logger.warning(f"🚨 CRÍTICA: Temp {temp}°C, Riesgo {risk} - {device_id}")
+            # Enviar alerta automática por WhatsApp
+            send_critical_alert_whatsapp(payload)
         elif risk in ["ALERTA", "PRECAUCION"]:
             logger.warning(f"⚠️  {risk}: Temp {temp}°C - {device_id}")
         else:

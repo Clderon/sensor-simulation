@@ -50,6 +50,7 @@ htmlcov/
 .env.local
 .env.*.local
 config.local.json
+!.env.example
 
 # Docker
 .docker/

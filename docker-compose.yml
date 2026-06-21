@@ -25,6 +25,7 @@ services:
     networks:
       - my_network
     restart: unless-stopped
+    env_file: .env
     environment:
       - TZ=America/Lima
     logging:
@@ -43,6 +44,7 @@ services:
     networks:
       - my_network
     restart: unless-stopped
+    env_file: .env
     environment:
       - TZ=America/Lima
     logging:
@@ -94,6 +96,7 @@ services:
     networks:
       - my_network
     restart: unless-stopped
+    env_file: .env
     environment:
       - TZ=America/Lima
     logging:
