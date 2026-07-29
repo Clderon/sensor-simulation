@@ -322,7 +322,7 @@ Para la próxima sesión:
 
 ---
 
-## 📞 ACTUALIZACIÓN - SESIÓN 2 (2026-07-29)
+## 📞 ACTUALIZACIÓN - SESIÓN 2 (2026-07-29) FINAL
 
 ### ✅ COMPLETADO EN ESTA SESIÓN:
 1. **Diagnóstico del sistema** - Todo configurado y corriendo en Docker ✅
@@ -358,4 +358,28 @@ Para la próxima sesión:
 - **Estado general del proyecto:** ✅ Operativo (backend + API), ⏳ Pago en limbo
 
 El sistema es 100% funcional. El checkout URL se genera correctamente. Solo falta poder completar un pago real (Yape o validar sandbox de MP).
+
+---
+
+## 🔄 DECISIÓN FINAL - Cambio a Culqi
+
+**Problema raíz identificado:**
+- Mercado Pago sandbox está usando Bricks (Card Form) por defecto
+- Bricks falla consistentemente con error 422 en card-form/tokenization
+- Mercado Pago decide qué componente usar en su servidor, no podemos controlarlo desde nuestro código
+- No es un problema de nuestra implementación, es una limitación del sandbox de MP
+
+**Decisión:** Migrar a **Culqi** (proveedor peruano)
+- Más simple de integrar
+- Diseñado para Perú
+- Soporta: Tarjeta, Yape, Plin
+- Mejor documentación en español
+- Si falla igual, volver a Mercado Pago o investigar más
+
+**Próxima sesión:**
+1. Reemplazar Mercado Pago por Culqi en backend
+2. Actualizar frontend con nueva action
+3. Testear con tarjeta real
+4. Si funciona → problema resuelto ✅
+5. Si falla → revisar logs y diagnosticar
 
