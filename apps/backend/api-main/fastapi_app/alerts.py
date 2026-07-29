@@ -43,6 +43,9 @@ def send_whatsapp_alert(titulo: str, mensaje: str, datos: dict = None):
             for key, value in datos.items():
                 full_message += f"• {key}: {value}\n"
 
+        logger.info(f"DEBUG: Intentando enviar WhatsApp a {TWILIO_RECIPIENT_NUMBER}")
+        logger.info(f"DEBUG: Desde {TWILIO_WHATSAPP_NUMBER}")
+
         # Enviar por WhatsApp
         result = client.messages.create(
             from_=f"whatsapp:{TWILIO_WHATSAPP_NUMBER}",
@@ -51,10 +54,13 @@ def send_whatsapp_alert(titulo: str, mensaje: str, datos: dict = None):
         )
 
         logger.info(f"✓ Alerta WhatsApp enviada (SID: {result.sid})")
+        logger.info(f"DEBUG: Status: {result.status}")
         return True
 
     except Exception as e:
         logger.error(f"Error enviando WhatsApp: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
         return False
 
 

@@ -10,6 +10,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from util.utils import datetime_format, is_valid_datetime
 from routes_grafana import router as grafana_router
 from routes_auth import router as auth_router
+from routes_node_data import router as node_router
+from routes_billing import router as billing_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -32,6 +34,8 @@ app.add_middleware(
 # Registrar routers
 app.include_router(auth_router)
 app.include_router(grafana_router)
+app.include_router(node_router)
+app.include_router(billing_router)
 
 collection = get_mongo_collection()
 alerts_collection = None

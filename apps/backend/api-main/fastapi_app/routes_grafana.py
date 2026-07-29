@@ -4,12 +4,16 @@ Retornan datos en formato compatible con Grafana
 """
 
 from fastapi import APIRouter, Query, Depends, HTTPException, status
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from conn.mongo_connection import get_mongo_collection
 from auth import TokenData, get_current_user, get_admin_user
 from alerts import send_critical_alert
 from predictor import predictor
+from data_generator import generator
 import logging
+import time
+import json
+import os
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/grafana", tags=["Grafana"])
@@ -24,6 +28,7 @@ router = APIRouter(prefix="/api/grafana", tags=["Grafana"])
 )
 def datos_completos(
     hours: int = Query(24, description="Últimas N horas"),
+    node_id: int = Query(None, description="Filtrar por node_id específico (1-6, opcional)"),
     limit: int = Query(None, description="Máximo de registros (opcional, sin límite por defecto)")
 ):
     """Retorna todos los datos enriquecidos"""
@@ -31,10 +36,15 @@ def datos_completos(
         collection = get_mongo_collection()
 
         # Filtrar por tiempo
-        time_threshold = datetime.utcnow() - timedelta(hours=hours)
+        time_threshold = datetime.now(timezone.utc) - timedelta(hours=hours)
         threshold_ms = int(time_threshold.timestamp() * 1000)
 
-        query = collection.find({"timestamp_ms": {"$gte": threshold_ms}}).sort("timestamp_ms", 1)
+        # Construir filtro
+        filter_query = {"timestamp_ms": {"$gte": threshold_ms}}
+        if node_id is not None:
+            filter_query["node_id"] = node_id
+
+        query = collection.find(filter_query).sort("timestamp_ms", 1)
 
         if limit:
             docs = list(query.limit(limit))
@@ -45,19 +55,18 @@ def datos_completos(
         data = []
         for doc in docs:
             doc.pop("_id", None)
-            # Convertir timestamp_ms Long a int para JSON serialization
-            if "timestamp_ms" in doc and hasattr(doc["timestamp_ms"], "__int__"):
-                doc["timestamp_ms"] = int(doc["timestamp_ms"])
             data.append(doc)
 
         return {
             "data": data,
             "count": len(data),
             "period_hours": hours,
-            "timestamp": datetime.utcnow().isoformat()
+            "timestamp": datetime.now(timezone.utc).isoformat()
         }
     except Exception as e:
         logger.error(f"Error en datos completos: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
         return {"error": str(e), "data": [], "count": 0}
 
 @router.get(
@@ -105,7 +114,7 @@ def datos_tiempo_real():
 
         return {
             "data": [doc],
-            "timestamp": datetime.utcnow().isoformat()
+            "timestamp": datetime.now(timezone.utc).isoformat()
         }
     except Exception as e:
         logger.error(f"Error en datos tiempo real: {e}")
@@ -125,7 +134,7 @@ def temperatura_timeseries(
         collection = get_mongo_collection()
 
         # Filtrar por tiempo
-        time_threshold = datetime.utcnow() - timedelta(hours=hours)
+        time_threshold = datetime.now(timezone.utc) - timedelta(hours=hours)
         threshold_ms = int(time_threshold.timestamp() * 1000)
 
         docs = list(
@@ -165,7 +174,7 @@ def alertas(
         collection = get_mongo_collection()
 
         # Filtrar por alertas críticas o de nivel ALERTA
-        time_threshold = datetime.utcnow() - timedelta(hours=hours)
+        time_threshold = datetime.now(timezone.utc) - timedelta(hours=hours)
         threshold_ms = int(time_threshold.timestamp() * 1000)
 
         docs = list(
@@ -248,7 +257,7 @@ def estadisticas(hours: int = Query(1, description="Últimas N horas")):
     try:
         collection = get_mongo_collection()
 
-        time_threshold = datetime.utcnow() - timedelta(hours=hours)
+        time_threshold = datetime.now(timezone.utc) - timedelta(hours=hours)
         threshold_ms = int(time_threshold.timestamp() * 1000)
 
         docs = list(
@@ -288,27 +297,53 @@ def estadisticas(hours: int = Query(1, description="Últimas N horas")):
 @router.get("/sensores-ubicaciones")
 def sensores_ubicaciones():
     """
-    Retorna ubicaciones de todos los sensores
-    Útil para mapas o filtros
+    Retorna ubicaciones de todos los nodos (6 nodos con node_id)
+    Útil para mapas o filtros en Grafana
     """
     try:
-        collection = get_mongo_collection()
-
-        # Obtener documentos únicos por ubicación_id
-        docs = list(collection.find({}, {"ubicacion_id": 1, "coordenadas": 1}).limit(100))
-
-        ubicaciones = {}
-        for doc in docs:
-            loc_id = doc.get("ubicacion_id")
-            if loc_id and loc_id not in ubicaciones:
-                ubicaciones[loc_id] = {
-                    "ubicacion_id": loc_id,
-                    "coordenadas": doc.get("coordenadas", {})
-                }
+        # Definición de nodos con coordenadas
+        nodos = [
+            {
+                "node_id": 1,
+                "nombre": "Nodo 1",
+                "coordenadas": {"lat": -9.309, "lon": -75.9925},
+                "zona": "Zona Centro"
+            },
+            {
+                "node_id": 2,
+                "nombre": "Nodo 2",
+                "coordenadas": {"lat": -9.309, "lon": -75.9915},
+                "zona": "Zona Norte"
+            },
+            {
+                "node_id": 3,
+                "nombre": "Nodo 3",
+                "coordenadas": {"lat": -9.3115, "lon": -75.9935},
+                "zona": "Zona Este"
+            },
+            {
+                "node_id": 4,
+                "nombre": "Nodo 4",
+                "coordenadas": {"lat": -9.3125, "lon": -75.9905},
+                "zona": "Zona Oeste"
+            },
+            {
+                "node_id": 5,
+                "nombre": "Nodo 5",
+                "coordenadas": {"lat": -9.314, "lon": -75.9925},
+                "zona": "Zona Sur"
+            },
+            {
+                "node_id": 6,
+                "nombre": "Nodo 6",
+                "coordenadas": {"lat": -9.314, "lon": -75.9915},
+                "zona": "Zona Central"
+            }
+        ]
 
         return {
-            "sensores": list(ubicaciones.values()),
-            "total": len(ubicaciones)
+            "sensores": nodos,
+            "total": len(nodos)
         }
     except Exception as e:
         logger.error(f"Error en ubicaciones: {e}")
@@ -335,7 +370,7 @@ def test_whatsapp_alert(credentials=Depends(get_admin_user)):
             return {
                 "status": "success",
                 "message": "✓ Alerta de prueba enviada por WhatsApp",
-                "timestamp": datetime.utcnow().isoformat()
+                "timestamp": datetime.now(timezone.utc).isoformat()
             }
         else:
             raise HTTPException(
@@ -399,9 +434,61 @@ def prediccion_riesgo():
                 "gas_mq135": mq135,
                 "llama_detectada": bool(ky026_value)
             },
-            "timestamp": datetime.utcnow().isoformat()
+            "timestamp": datetime.now(timezone.utc).isoformat()
         }
 
     except Exception as e:
         logger.error(f"Error en predicción: {e}")
         return {"error": str(e), "riesgo_prediccion_pct": 50}
+
+
+@router.post(
+    "/test-fire",
+    summary="Simular Evento de Fuego",
+    description="Inicia un evento de fuego exponencial en un nodo específico. "
+                "Useful para pruebas de alertas sin esperar a que suba aleatoriamente. "
+                "La temperatura sube exponencialmente, se estabiliza, luego baja gradualmente."
+)
+def trigger_fire_event(
+    node_id: int = Query(..., ge=1, le=6, description="Node ID (1-6)"),
+    duration: int = Query(600, ge=60, le=1800, description="Event duration in seconds (default 600=10min)")
+):
+    """Inicia evento de fuego en un nodo para testing"""
+    try:
+        start_time = time.time()
+
+        # Activar en generator local
+        generator.initiate_fire_event(node_id, duration)
+
+        # Escribir a archivo compartido para que publisher lo lea
+        fire_event_file = "/tmp/fire_events/fire_event.json"
+        os.makedirs("/tmp/fire_events", exist_ok=True)
+        fire_data = {
+            "node_id": node_id,
+            "start_time": start_time,
+            "duration": duration,
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+        with open(fire_event_file, "w") as f:
+            json.dump(fire_data, f)
+
+        logger.info(f"Fire event written to {fire_event_file}: {fire_data}")
+
+        return {
+            "status": "success",
+            "message": f"Fire event initiated on Node {node_id}",
+            "node_id": node_id,
+            "duration_seconds": duration,
+            "start_time": datetime.now(timezone.utc).isoformat(),
+            "expected_end": (datetime.now(timezone.utc) + timedelta(seconds=duration)).isoformat(),
+            "phases": {
+                "growth": f"0-{int(duration*0.15)}s (exponential temp rise to 50°C above baseline)",
+                "stable": f"{int(duration*0.15)}-{int(duration*0.65)}s (constant high temp ±2°C)",
+                "decay": f"{int(duration*0.65)}-{duration}s (gradual temp decrease)"
+            }
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"Error initiating fire event: {e}")
+        raise HTTPException(status_code=500, detail=f"Error: {str(e)}")

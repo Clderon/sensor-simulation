@@ -7,7 +7,7 @@ services:
     ports:
       - "2883:2883"
     volumes:
-      - ./mosquitto:/mosquitto/config
+      - ./services/mosquitto:/mosquitto/config
     networks:
       - my_network
     restart: unless-stopped
@@ -18,16 +18,18 @@ services:
       retries: 5
 
   sensor-publisher:
-    build: ./sensor_publisher
+    build: ./apps/backend/sensor-workers/publisher
     container_name: sensor-simulation-publisher-1
     depends_on:
       - broker
     networks:
       - my_network
     restart: unless-stopped
-    env_file: .env
+    env_file: ./apps/backend/.env.local
     environment:
       - TZ=America/Lima
+    volumes:
+      - fire_events:/tmp/fire_events
     logging:
       driver: "json-file"
       options:
@@ -35,7 +37,7 @@ services:
         max-file: "3"
 
   sensor-subscriber:
-    build: ./sensor_subscriber
+    build: ./apps/backend/sensor-workers/subscriber
     container_name: sensor-simulation-subscriber-1
     depends_on:
       - broker
@@ -44,7 +46,7 @@ services:
     networks:
       - my_network
     restart: unless-stopped
-    env_file: .env
+    env_file: ./apps/backend/.env.local
     environment:
       - TZ=America/Lima
     logging:
@@ -86,7 +88,7 @@ services:
       retries: 5
 
   fastapi-app:
-    build: ./fastapi_app
+    build: ./apps/backend/api-main
     container_name: sensor-simulation-fastapi-1
     depends_on:
       - mongodb
@@ -96,9 +98,11 @@ services:
     networks:
       - my_network
     restart: unless-stopped
-    env_file: .env
+    env_file: ./apps/backend/.env.local
     environment:
       - TZ=America/Lima
+    volumes:
+      - fire_events:/tmp/fire_events
     logging:
       driver: "json-file"
       options:
@@ -111,7 +115,7 @@ services:
     depends_on:
       - mongodb
     ports:
-      - "3000:3000"
+      - "3001:3000"
     networks:
       - my_network
     restart: unless-stopped
@@ -127,6 +131,26 @@ services:
       timeout: 5s
       retries: 5
 
+  frontend:
+    build: ./apps/frontend/dashboard-frontend
+    container_name: sensor-simulation-frontend-1
+    depends_on:
+      - fastapi-app
+    ports:
+      - "3000:3000"
+    networks:
+      - my_network
+    restart: unless-stopped
+    env_file: ./apps/frontend/dashboard-frontend/.env.local
+    environment:
+      - TZ=America/Lima
+      - NEXT_PUBLIC_API_URL=http://fastapi-app:80
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 networks:
   my_network:
     driver: bridge
@@ -135,3 +159,4 @@ volumes:
   mongo_data:
   redis_data:
   grafana_data:
+  fire_events:

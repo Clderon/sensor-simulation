@@ -2,6 +2,7 @@ import json
 import logging
 import time
 import os
+from datetime import datetime
 
 import paho.mqtt.client as mqtt
 from pymongo import MongoClient, errors
@@ -26,8 +27,8 @@ TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN")
 TWILIO_WHATSAPP_NUMBER = os.getenv("TWILIO_WHATSAPP_NUMBER")
 TWILIO_RECIPIENT_NUMBER = os.getenv("TWILIO_RECIPIENT_NUMBER")
 
-# Anti-spam (máx 1 alerta por minuto)
-LAST_ALERT_TIME = {}
+# Anti-spam (máx 1 alerta global cada 5 minutos)
+LAST_GLOBAL_ALERT_TIME = 0
 
 try:
     mongo_client = MongoClient("mongodb://sensor-simulation-mongodb-1/sensor_db", serverSelectionTimeoutMS=5000)
@@ -66,39 +67,41 @@ else:
 
 
 def send_critical_alert_whatsapp(payload):
-    """Envía alerta crítica por WhatsApp (anti-spam: máx 1 por minuto)"""
+    """Envía alerta crítica por WhatsApp (anti-spam: máx 1 cada 5 minutos globalmente)"""
+    global LAST_GLOBAL_ALERT_TIME
     if not twilio_client:
         return
 
-    device_id = payload.get("dispositivo_id", "unknown")
     current_time = time.time()
-    last_alert = LAST_ALERT_TIME.get(device_id, 0)
-
-    # Anti-spam: solo 1 alerta por minuto por dispositivo
-    if current_time - last_alert < 60:
+    # Anti-spam global: solo 1 alerta cada 5 minutos
+    if current_time - LAST_GLOBAL_ALERT_TIME < 300:
         return
 
     try:
+        device_id = payload.get("dispositivo_id", "unknown")
+        node_id = payload.get("node_id", "N/A")
         dht22 = payload.get("dht22", {})
-        estado = payload.get("estado", {})
 
         temp = dht22.get("temperatura_c", "N/A")
         humedad = dht22.get("humedad_pct", "N/A")
         gas_mq2 = payload.get("mq2", {}).get("porcentaje", 0)
         llama = payload.get("ky026", {}).get("llama_do", False)
 
-        mensaje = f"""🚨 ALERTA CRÍTICA - POSIBLE INCENDIO
+        mensaje = f"""ALERTA CRÍTICA - NIVEL MÁXIMO DETECTADO
 
-Nivel de riesgo: CRITICO
+Nodo: {node_id}
+Ubicación: {device_id}
 
-⚠️ Condiciones críticas detectadas
+Condición: CRÍTICA
 
-📊 Detalles:
-• Temperatura: {temp}°C
-• Humedad: {humedad}%
-• Gas detectado: {gas_mq2}%
-• Llama: {'Sí ⚠️' if llama else 'No'}
-• Ubicación: {device_id}"""
+Parámetros:
+Temperatura: {temp}°C
+Humedad: {humedad}%
+Gas: {gas_mq2}%
+Llama: {'SÍ - ACCIÓN INMEDIATA' if llama else 'No detectada'}
+
+Requiere intervención urgente.
+Sistema de Monitoreo"""
 
         result = twilio_client.messages.create(
             from_=f"whatsapp:{TWILIO_WHATSAPP_NUMBER}",
@@ -106,7 +109,7 @@ Nivel de riesgo: CRITICO
             body=mensaje
         )
 
-        LAST_ALERT_TIME[device_id] = current_time
+        LAST_GLOBAL_ALERT_TIME = current_time
         logger.info(f"✓ WhatsApp alert sent (SID: {result.sid})")
 
     except Exception as e:
@@ -127,21 +130,26 @@ def on_message(client, userdata, msg):
         payload = json.loads(msg.payload)
 
         # Agregar timestamp_ms para compatibilidad con Grafana
-        from datetime import datetime as dt
         timestamp_str = payload.get("timestamp", "")
         if timestamp_str:
             try:
-                ts = dt.fromisoformat(timestamp_str.replace('Z', '+00:00'))
+                ts = datetime.fromisoformat(timestamp_str.replace('Z', '+00:00'))
                 payload["timestamp_ms"] = int(ts.timestamp() * 1000)
             except:
                 payload["timestamp_ms"] = int(time.time() * 1000)
         else:
             payload["timestamp_ms"] = int(time.time() * 1000)
 
-        payload["processed_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ")
+        payload["processed_at"] = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
 
         # Guardar documento completo en MongoDB
-        result = readings_collection.insert_one(payload)
+        logger.debug(f"DEBUG: Attempting to insert document with node_id={payload.get('node_id')}")
+        try:
+            result = readings_collection.insert_one(payload)
+            logger.debug(f"DEBUG: Insert successful, ID={result.inserted_id}")
+        except Exception as insert_error:
+            logger.error(f"DEBUG: Insert failed - {insert_error}")
+            raise
         payload["_id"] = str(result.inserted_id)
 
         # Guardar en Redis (últimas 10 lecturas)

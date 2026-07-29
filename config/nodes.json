@@ -1,0 +1,139 @@
+{
+  "nodes": [
+    {
+      "id": 1,
+      "name": "Nodo 1",
+      "location": "Zona Centro",
+      "status": "OK",
+      "baseline": {
+        "co2": 420,
+        "temperatura": 22,
+        "humedad": 65
+      },
+      "variability": {
+        "co2_range": 8,
+        "temp_range": 1.5
+      },
+      "sensors": [
+        {"nombre": "MQ2", "modelo": "MQ2", "tipo": "gas"},
+        {"nombre": "MQ135", "modelo": "MQ135", "tipo": "co2"},
+        {"nombre": "DHT22", "modelo": "DHT22", "tipo": "temperatura"},
+        {"nombre": "DHT22", "modelo": "DHT22", "tipo": "humedad"}
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Nodo 2",
+      "location": "Zona Norte",
+      "status": "OK",
+      "baseline": {
+        "co2": 435,
+        "temperatura": 23,
+        "humedad": 62
+      },
+      "variability": {
+        "co2_range": 8,
+        "temp_range": 1.5
+      },
+      "sensors": [
+        {"nombre": "MQ2", "modelo": "MQ2", "tipo": "gas"},
+        {"nombre": "MQ135", "modelo": "MQ135", "tipo": "co2"},
+        {"nombre": "DHT22", "modelo": "DHT22", "tipo": "temperatura"},
+        {"nombre": "DHT22", "modelo": "DHT22", "tipo": "humedad"}
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Nodo 3",
+      "location": "Zona Este",
+      "status": "OK",
+      "baseline": {
+        "co2": 450,
+        "temperatura": 24,
+        "humedad": 60
+      },
+      "variability": {
+        "co2_range": 10,
+        "temp_range": 2
+      },
+      "sensors": [
+        {"nombre": "MQ2", "modelo": "MQ2", "tipo": "gas"},
+        {"nombre": "MQ135", "modelo": "MQ135", "tipo": "co2"},
+        {"nombre": "DHT22", "modelo": "DHT22", "tipo": "temperatura"},
+        {"nombre": "DHT22", "modelo": "DHT22", "tipo": "humedad"}
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Nodo 4",
+      "location": "Zona Oeste",
+      "status": "WARNING",
+      "baseline": {
+        "co2": 600,
+        "temperatura": 35,
+        "humedad": 55
+      },
+      "variability": {
+        "co2_range": 15,
+        "temp_range": 2.5
+      },
+      "sensors": [
+        {"nombre": "MQ2", "modelo": "MQ2", "tipo": "gas"},
+        {"nombre": "MQ135", "modelo": "MQ135", "tipo": "co2"},
+        {"nombre": "DHT22", "modelo": "DHT22", "tipo": "temperatura"},
+        {"nombre": "DHT22", "modelo": "DHT22", "tipo": "humedad"}
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Nodo 5",
+      "location": "Zona Sur",
+      "status": "CRÍTICO",
+      "baseline": {
+        "co2": 800,
+        "temperatura": 45,
+        "humedad": 72
+      },
+      "variability": {
+        "co2_range": 25,
+        "temp_range": 3
+      },
+      "sensors": [
+        {"nombre": "MQ2", "modelo": "MQ2", "tipo": "gas"},
+        {"nombre": "MQ135", "modelo": "MQ135", "tipo": "co2"},
+        {"nombre": "DHT22", "modelo": "DHT22", "tipo": "temperatura"},
+        {"nombre": "DHT22", "modelo": "DHT22", "tipo": "humedad"}
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Nodo 6",
+      "location": "Zona Central",
+      "status": "OK",
+      "baseline": {
+        "co2": 480,
+        "temperatura": 25,
+        "humedad": 58
+      },
+      "variability": {
+        "co2_range": 12,
+        "temp_range": 2
+      },
+      "sensors": [
+        {"nombre": "MQ2", "modelo": "MQ2", "tipo": "gas"},
+        {"nombre": "MQ135", "modelo": "MQ135", "tipo": "co2"},
+        {"nombre": "DHT22", "modelo": "DHT22", "tipo": "temperatura"},
+        {"nombre": "DHT22", "modelo": "DHT22", "tipo": "humedad"}
+      ]
+    }
+  ],
+  "gateway": {
+    "id": 0,
+    "name": "Gateway Central (LoRa)",
+    "status": "OK",
+    "sensors": [
+      {"nombre": "Transmisor LoRa", "modelo": "LoRa RFM95W"},
+      {"nombre": "GPS", "modelo": "Neo-6M"}
+    ]
+  }
+}
