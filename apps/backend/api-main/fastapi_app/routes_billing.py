@@ -175,22 +175,29 @@ def create_payment_preference(
         else:
             price = plan_data["price"]
 
-        # Crear preferencia de pago
+        # Crear preferencia de pago - Checkout Pro (sin Bricks)
         preference_data = {
             "items": [
                 {
-                    "title": f"{plan_data['title']} - Suscripción mensual",
+                    "title": f"{plan_data['title']} - Suscripción {billing_cycle}",
                     "quantity": 1,
                     "currency_id": plan_data["currency"],
                     "unit_price": price
                 }
             ],
             "payer": {
-                "email": f"user_{user_id}@fireriskdashboard.com"
+                "email": f"user_{user_id}@fireriskdashboard.com",
+                "name": f"User {user_id}"
             },
             "payment_methods": {
                 "excluded_payment_types": [],
-                "installments": 1
+                "installments": 1,
+                "default_installments": 1
+            },
+            "external_reference": f"user_{user_id}_plan_{plan}",
+            "processing_mode": "aggregator",
+            "additional_info": {
+                "ip_address": "0.0.0.0"
             },
             "metadata": {
                 "user_id": user_id,
