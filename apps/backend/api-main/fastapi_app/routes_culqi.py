@@ -66,7 +66,7 @@ def create_card_token(
     expiration_month: int = Query(..., description="Mes de expiración"),
     expiration_year: int = Query(..., description="Año de expiración"),
     email: str = Query(..., description="Email del cliente"),
-    user_id: int = Query(..., description="User ID para metadata")
+    user_id: str = Query(..., description="User ID para metadata")
 ):
     """Crea un token de tarjeta en Culqi"""
     try:
@@ -128,7 +128,7 @@ def create_card_token(
 )
 def create_charge(
     token_id: str = Query(..., description="Token ID de la tarjeta"),
-    user_id: int = Query(..., description="User ID"),
+    user_id: str = Query(..., description="User ID"),
     plan: str = Query(..., description="Plan: starter, professional, enterprise"),
     billing_cycle: str = Query("monthly", description="monthly o yearly"),
     email: str = Query(..., description="Email del cliente")
@@ -240,7 +240,7 @@ def create_charge(
     summary="Estado de suscripción",
     description="Obtiene el estado actual de suscripción del usuario"
 )
-def get_subscription_status(user_id: int = Query(...)):
+def get_subscription_status(user_id: str = Query(...)):
     """Obtiene el estado de suscripción del usuario"""
     try:
         db = get_mongo_db()
@@ -277,7 +277,7 @@ def get_subscription_status(user_id: int = Query(...)):
     summary="Cancelar suscripción",
     description="Cancela la suscripción activa del usuario"
 )
-def cancel_subscription(user_id: int = Query(...)):
+def cancel_subscription(user_id: str = Query(...)):
     """Cancela suscripción del usuario"""
     try:
         db = get_mongo_db()

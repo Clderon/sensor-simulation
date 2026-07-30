@@ -12,6 +12,7 @@ from routes_grafana import router as grafana_router
 from routes_auth import router as auth_router
 from routes_node_data import router as node_router
 from routes_billing import router as billing_router
+from routes_culqi import router as culqi_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -36,6 +37,7 @@ app.include_router(auth_router)
 app.include_router(grafana_router)
 app.include_router(node_router)
 app.include_router(billing_router)
+app.include_router(culqi_router)
 
 collection = get_mongo_collection()
 alerts_collection = None
@@ -210,16 +212,16 @@ def get_statistics(
 
         match_stage = {"timestamp": {"$gte": start, "$lte": end}}
         if sensor_id:
-            match_stage["sensor_id"] = sensor_id
+            match_stage["dispositivo_id"] = sensor_id
 
         pipeline = [
             {"$match": match_stage},
             {
                 "$group": {
                     "_id": None,
-                    "avg_temp": {"$avg": {"$toDouble": "$value"}},
-                    "min_temp": {"$min": {"$toDouble": "$value"}},
-                    "max_temp": {"$max": {"$toDouble": "$value"}},
+                    "avg_temp": {"$avg": "$dht22.temperatura_c"},
+                    "min_temp": {"$min": "$dht22.temperatura_c"},
+                    "max_temp": {"$max": "$dht22.temperatura_c"},
                     "reading_count": {"$sum": 1}
                 }
             }
@@ -231,7 +233,7 @@ def get_statistics(
             {"$match": {"timestamp": {"$gte": start, "$lte": end}}},
         ]
         if sensor_id:
-            alert_count_pipeline[0]["$match"]["sensor_id"] = sensor_id
+            alert_count_pipeline[0]["$match"]["dispositivo_id"] = sensor_id
 
         alert_count_pipeline.append({"$count": "total"})
         alert_result = list(alerts_collection.aggregate(alert_count_pipeline))
